@@ -173,8 +173,11 @@
         ignore_default_excludes = true;
       };
       desktop = {
+        "code-review-github-link-target" = "github";
         followUpQueueMode = "steer";
         "daybreak-enabled".enabled = false;
+        "open-link-in-target-preference" = "external-browser";
+        "open-local-url-in-target-preference" = "external-browser";
       };
       projects = {
         "${homeDir}" = {
