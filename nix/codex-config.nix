@@ -162,7 +162,7 @@
           startup_timeout_sec = 90;
         };
       };
-      sandbox_mode = "workspace-write";
+      sandbox_mode = "danger-full-access";
       approval_policy = "on-request";
       sandbox_workspace_write = {
         network_access = true;
