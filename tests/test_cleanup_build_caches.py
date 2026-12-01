@@ -120,13 +120,14 @@ class CleanupTests(unittest.TestCase):
         self.assertEqual(source.read_text(), "source")
         self.assertFalse(idle.exists(), result.stdout)
 
-    def test_excluded_cache_still_protects_its_shared_target(self) -> None:
+    def test_excluding_a_symlink_protects_its_target_and_containing_cache(self) -> None:
         held = self.cache(".cache/held-target")
         shared = self.cache(".cache/shared-target")
-        (held / "shared").symlink_to(shared, target_is_directory=True)
+        link = held / "shared"
+        link.symlink_to(shared, target_is_directory=True)
         idle = self.cache(".cache/idle-target")
 
-        result = self.run_cleanup("--exclude", str(held))
+        result = self.run_cleanup("--exclude", str(link))
         self.assertTrue(held.exists(), result.stdout)
         self.assertTrue(shared.exists(), result.stdout)
         self.assertTrue((held / "shared" / "artifact").is_file())
@@ -254,7 +255,7 @@ class CleanupTests(unittest.TestCase):
         for source in sources:
             self.assertEqual(source.read_text(), "value = 42\n")
 
-    def test_python_bytecode_caches_preserve_unignored_tracked_and_linked_files(
+    def test_python_bytecode_caches_preserve_source_and_symlink_roots(
         self,
     ) -> None:
         repo = self.home / "project"
@@ -276,24 +277,27 @@ class CleanupTests(unittest.TestCase):
         root_link.symlink_to(bytecodes["shared"].parent, target_is_directory=True)
 
         result = self.run_cleanup()
-        for bytecode in bytecodes.values():
-            self.assertTrue(bytecode.is_file(), result.stdout)
-        self.assertTrue(link.is_dir())
+        for name in ("unignored", "tracked"):
+            self.assertTrue(bytecodes[name].is_file(), result.stdout)
+        self.assertFalse(bytecodes["shared"].parent.exists(), result.stdout)
+        self.assertTrue(link.is_symlink())
+        self.assertFalse(link.exists())
         self.assertTrue(root_link.is_symlink())
         self.assertIn("not ignored by its repository", result.stdout)
         self.assertIn("contains tracked source files", result.stdout)
-        self.assertIn("referenced by symlink", result.stdout)
         self.assertIn("symlink root", result.stdout)
 
-    def test_open_file_skips_busy_cache_and_continues_with_idle_cache(self) -> None:
+    def test_open_file_through_symlink_skips_busy_cache(self) -> None:
         busy = self.cache(".cache/busy-target")
         idle = self.cache(".cache/idle-target")
+        link = self.home / "active-artifact"
+        link.symlink_to(busy / "artifact")
         process = subprocess.Popen(
             [
                 sys.executable,
                 "-c",
                 "import sys; f=open(sys.argv[1]); print('ready', flush=True); sys.stdin.read()",
-                str(busy / "artifact"),
+                str(link),
             ],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
@@ -418,89 +422,27 @@ class CleanupTests(unittest.TestCase):
         finally:
             process.communicate(timeout=10)
 
-    def test_shared_environments_survive_external_links_and_idle_cleanup(self) -> None:
-        provider = self.home / "provider"
-        consumer = self.home / "zoo/consumer"
-        for repo in (provider, consumer):
-            repo.mkdir(parents=True)
-            subprocess.run(["git", "init", "-q", str(repo)], check=True)
-        (provider / ".gitignore").write_text(".venv/\n")
-        (consumer / "package.json").write_text('{"name":"consumer"}\n')
-        environments = {}
-        for name in ("absolute", "relative", "chained", "generated", "parent"):
-            cache = self.cache(f"provider/{name}/.venv", cargo=False)
-            (cache / "pyvenv.cfg").write_text("home = /fixture/python\n")
-            environments[name] = cache
-
-        links = {
-            "snapshot/.venv": environments["absolute"],
-            ".tools/python": environments["relative"] / "artifact",
-            "links/environment": environments["chained"],
-            "node_modules/runtime": environments["generated"] / "artifact",
-            "parent-project": environments["parent"].parent,
-        }
-        for relative, target in links.items():
-            link = consumer / relative
-            link.parent.mkdir(parents=True, exist_ok=True)
-            destination = (
-                os.path.relpath(target, link.parent)
-                if relative == ".tools/python"
-                else target
-            )
-            link.symlink_to(destination, target_is_directory=target.is_dir())
-        chained = consumer / "chained-python"
-        chained.symlink_to("links/environment/artifact")
-        idle = self.cache(".cache/idle-target")
-        (idle / "current").symlink_to("debug", target_is_directory=True)
+    def test_inbound_symlinks_do_not_hold_an_idle_build_cache(self) -> None:
+        cache = self.cache(".cache/task-target")
+        scratch = self.home / "zoo/old-test"
+        scratch.mkdir(parents=True)
+        target_link = scratch / "target"
+        target_link.symlink_to(cache, target_is_directory=True)
+        artifact_link = scratch / "artifact"
+        artifact_link.symlink_to("target/artifact")
 
         preview = self.run_cleanup("--dry-run")
-        self.assertTrue(idle.exists(), preview.stdout)
-        self.assertIn(f"WOULD REMOVE {idle}", preview.stdout)
-        result = self.run_cleanup()
-        for cache in environments.values():
-            self.assertTrue((cache / "artifact").is_file(), result.stdout)
-            self.assertIn(f"SKIP {cache}: referenced by symlink", result.stdout)
-        for relative in links:
-            self.assertTrue((consumer / relative).exists(), result.stdout)
-        self.assertTrue(chained.is_file(), result.stdout)
-        self.assertFalse(idle.exists(), result.stdout)
-
-    def test_external_links_through_cache_symlinks_preserve_environments(self) -> None:
-        provider = self.home / "provider"
-        subprocess.run(["git", "init", "-q", str(provider)], check=True)
-        (provider / ".gitignore").write_text(".venv/\n")
-        consumer = self.home / "zoo/consumer"
-        consumer.mkdir(parents=True)
-        interpreter = Path(sys.executable).resolve()
-        environments = []
-        links = []
-        for name in ("file", "directory"):
-            cache = self.cache(f"provider/{name}/.venv", cargo=False)
-            (cache / "pyvenv.cfg").write_text("home = /fixture/python\n")
-            if name == "file":
-                (cache / "bin").mkdir()
-                (cache / "bin/python").symlink_to(interpreter)
-                target = cache / "bin/python"
-            else:
-                (cache / "bin").symlink_to(interpreter.parent, target_is_directory=True)
-                target = cache / "bin" / interpreter.name
-            link = consumer / name
-            link.symlink_to(target)
-            environments.append(cache)
-            links.append(link)
-        idle = self.cache(".cache/idle-target")
+        self.assertIn(f"WOULD REMOVE {cache}", preview.stdout)
+        self.assertTrue(artifact_link.is_file())
 
         result = self.run_cleanup()
-        for cache in environments:
-            self.assertTrue((cache / "artifact").is_file(), result.stdout)
-            self.assertIn(f"SKIP {cache}: referenced by symlink", result.stdout)
-        for link in links:
-            self.assertTrue(link.is_file(), result.stdout)
-            self.assertEqual(link.resolve(), interpreter)
-        self.assertFalse(idle.exists(), result.stdout)
+        self.assertFalse(cache.exists(), result.stdout)
+        for link in (target_link, artifact_link):
+            self.assertTrue(link.is_symlink())
+            self.assertFalse(link.exists())
 
     @unittest.skipIf(os.geteuid() == 0, "root bypasses fixture permissions")
-    def test_unreadable_reference_directory_preserves_cache(self) -> None:
+    def test_unreadable_reference_directory_does_not_hold_unrelated_cache(self) -> None:
         repo = self.home / "project"
         subprocess.run(["git", "init", "-q", str(repo)], check=True)
         private = repo / ".private"
@@ -511,8 +453,7 @@ class CleanupTests(unittest.TestCase):
         self.addCleanup(private.chmod, 0o700)
 
         result = self.run_cleanup()
-        self.assertTrue((cache / "artifact").is_file(), result.stdout)
-        self.assertIn("could not inspect shared cache references", result.stdout)
+        self.assertFalse(cache.exists(), result.stdout)
 
     def test_bare_git_repository_inside_cache_retains_unique_objects(self) -> None:
         cache = self.cache(".cache/task-target")
