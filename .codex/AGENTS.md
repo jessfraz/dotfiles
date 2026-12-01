@@ -34,9 +34,9 @@ investigation for every edit. My explicit instructions take precedence over loca
   request.
 - Git fetch/push uses the inherited YubiKey SSH agent. If its socket needs restoring, use `gpgconf --list-dirs agent-ssh-socket` for `SSH_AUTH_SOCK`; do not
   switch to HTTPS, Keychain, or another credential fallback.
-- Cleanup depends on the named checkout. For a normal home primary clone, keep the repository, clean the finished branch through the existing workflow, and
-  update `main`. For a finished linked sibling worktree, use `gcleanup` to remove it and return to the primary clone. Never delete the primary clone as routine
-  cleanup.
+- A request to clean up merged work authorizes removing its local branches, matching remote branches still at verified merged heads, linked worktrees, and
+  disposable build output or scratch files created for the work. Use the existing cleanup workflow (`gcleanup` for a linked sibling worktree), update `main`
+  in the primary clone, and verify the leftovers are gone. Preserve primary clones, unrelated files, and in-progress work.
 - An explicit request to clean a named disposable checkout under `~/.codex` means permanently remove that checkout and its generated output. Do not relocate or
   archive build dumps. If it contains unexpected source work outside the authorized disposal, surface that evidence instead of silently losing it.
 - For `git cleanup`, save the plan outside the target, review its exact checkout/branch and current merge or patch evidence, then execute that plan. Stop on
