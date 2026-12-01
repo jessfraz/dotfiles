@@ -47,6 +47,10 @@ investigation for every edit. My explicit instructions take precedence over loca
 ## Privacy and publishing
 
 - Credentials belong in 1Password, never in a repository or Gist, including `jessfraz/life`. Record only non-secret 1Password pointers.
+- Title a 1Password login with the primary connection hostname or IP address. Omit the scheme and path from the title. Put the full connection URL in the
+  website field and list alternate connection URLs as additional websites.
+- Put API keys and OAuth credentials in the existing provider item for the right account and vault. Give each integration its own short section when needed.
+  Use concealed fields named for the credential type and verify the item and fields after saving.
 - `jessfraz/life` is the sole repository-storage exception for sensitive personal data. Before committing or pushing there, verify the exact remote and that
   GitHub reports `PRIVATE`. This exception does not authorize copying or publishing the data elsewhere.
 - Outside that verified-private repository, never put addresses, property names or nicknames, household details, physical-security layouts, or health/financial
