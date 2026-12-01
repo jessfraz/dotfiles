@@ -98,6 +98,9 @@
         "messages@openai-bundled" = {
           enabled = isDarwin;
         };
+        "plan@openai-bundled" = {
+          enabled = true;
+        };
         "sites@openai-bundled" = {
           enabled = false;
         };
@@ -175,6 +178,8 @@
       desktop = {
         "code-review-github-link-target" = "github";
         followUpQueueMode = "steer";
+        keepRemoteControlAwakeWhilePluggedIn = true;
+        migratedFollowUpQueueToSteer = false;
         "daybreak-enabled".enabled = false;
         "open-link-in-target-preference" = "external-browser";
         "open-local-url-in-target-preference" = "external-browser";
