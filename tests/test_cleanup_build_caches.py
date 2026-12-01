@@ -6,6 +6,7 @@ import runpy
 import select
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -25,7 +26,13 @@ class CleanupTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.home = Path(self.temporary.name).resolve()
-        self.env = dict(os.environ, HOME=str(self.home), GIT_CONFIG_GLOBAL="/dev/null")
+        self.env = dict(
+            os.environ,
+            HOME=str(self.home),
+            GIT_CONFIG_GLOBAL="/dev/null",
+            DOCKER_CONTEXT="",
+            DOCKER_HOST="tcp://127.0.0.1:1",
+        )
 
     def cache(self, relative: str, *, cargo: bool = True) -> Path:
         path = self.home / relative
@@ -567,6 +574,78 @@ class CleanupTests(unittest.TestCase):
         self.assertTrue(cache.exists(), result.stdout)
         self.assertFalse((self.home / "package-cleanup-called").exists())
         self.assertIn("WOULD REMOVE", result.stdout)
+
+    def test_cleanup_previews_and_prunes_only_local_docker_cache(self) -> None:
+        commands = self.home / "commands"
+        commands.mkdir()
+        for name in (
+            "cleanup-build-caches", "cleanup-worktrees", "uv", "npm", "yarn", "go", "sudo"
+        ):
+            command = commands / name
+            command.write_text("#!/bin/sh\nexit 0\n")
+            command.chmod(0o755)
+        docker = commands / "docker"
+        docker.write_text(
+            '#!/bin/sh\nprintf "%s\\n" "$*" >> "$HOME/docker-calls"\n'
+            'case "$*" in\n'
+            '  "context show") echo fixture ;;\n'
+            '  "context inspect fixture --format "*) printf "%s\\n" "$TEST_DOCKER_ENDPOINT" ;;\n'
+            '  "--context fixture system df "*) printf "Images 12GB\\nBuild Cache 3GB\\nLocal Volumes 8GB\\n" ;;\n'
+            '  "--context fixture buildx inspect fixture") '
+            'printf "Driver: docker\\nEndpoint: %s\\n" "$TEST_BUILDER_ENDPOINT" ;;\n'
+            'esac\n'
+        )
+        docker.chmod(0o755)
+        calls = self.home / "docker-calls"
+        socket_path = self.home / "docker.sock"
+
+        def run(endpoint: str, builder: str, *args: str) -> str:
+            calls.write_text("")
+            result = subprocess.run(
+                [
+                    "bash", "--noprofile", "--norc", "-ec",
+                    'source "$1"; shift; cleanup "$@"',
+                    "bash", str(ROOT / ".functions"), *args,
+                ],
+                cwd=self.home,
+                env=dict(
+                    self.env,
+                    PATH=f"{commands}:{os.environ['PATH']}",
+                    TEST_DOCKER_ENDPOINT=endpoint,
+                    TEST_BUILDER_ENDPOINT=builder,
+                ),
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=True,
+            )
+            return result.stdout
+
+        with socket.socket(socket.AF_UNIX) as local_socket:
+            local_socket.bind(str(socket_path))
+            endpoint = f"unix://{socket_path}"
+            preview = run(endpoint, "fixture", "--dry-run")
+            self.assertIn("Images 12GB", preview)
+            self.assertIn("Build Cache 3GB", preview)
+            self.assertNotIn("Local Volumes", preview)
+            self.assertNotIn("prune", calls.read_text())
+
+            run("ssh://remote", "fixture")
+            self.assertEqual(len(calls.read_text().splitlines()), 2)
+
+            run(endpoint, "ssh://remote")
+            self.assertIn("image prune", calls.read_text())
+            self.assertNotIn("buildx prune", calls.read_text())
+
+            run(endpoint, "fixture")
+            self.assertEqual(
+                calls.read_text().splitlines()[2:],
+                [
+                    "--context fixture image prune --all --force",
+                    "--context fixture buildx inspect fixture",
+                    "--context fixture buildx prune --builder fixture --all --force",
+                ],
+            )
 
     @unittest.skipUnless(
         shutil.which("uv"), "uv is required to exercise its cache lock"
