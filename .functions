@@ -27,6 +27,52 @@ mkd() {
 	cd "$@" || exit
 }
 
+_cleanup_docker() {
+    command -v docker >/dev/null 2>&1 || return 0
+
+    local context endpoint builder usage
+    if ! context=$(docker context show) ||
+        ! endpoint=$(docker context inspect "$context" --format '{{.Endpoints.docker.Host}}'); then
+        echo "Skipping Docker cleanup because the context could not be resolved."
+        return 0
+    fi
+    if [[ "$endpoint" != unix:///* || ! -S "${endpoint#unix://}" ]]; then
+        echo "Skipping Docker cleanup because the current context has no local socket."
+        return 0
+    fi
+
+    local -a daemon=(docker --context "$context")
+    if [ "${1:-}" = --dry-run ]; then
+        if usage=$("${daemon[@]}" system df --format '{{.Type}} {{.Reclaimable}}'); then
+            echo "Reclaimable Docker images and build cache"
+            printf '%s\n' "$usage" | awk '/^(Images|Build Cache) /'
+        else
+            echo "Docker usage could not be read."
+        fi
+        return 0
+    fi
+
+    echo "Cleaning up unused Docker images…"
+    if ! "${daemon[@]}" image prune --all --force; then
+        echo "Skipping Docker build cache cleanup after image cleanup failed."
+        return 0
+    fi
+
+    # Pin pruning to the engine's local builder, independent of the active Buildx builder.
+    if ! builder=$("${daemon[@]}" buildx inspect "$context") ||
+        ! printf '%s\n' "$builder" | awk -v context="$context" -v endpoint="$endpoint" '
+            $1 == "Driver:" { driver = $2 }
+            $1 == "Endpoint:" { ++nodes; local_node = ($2 == context || $2 == endpoint) }
+            END { exit !(driver == "docker" && nodes == 1 && local_node) }
+        '; then
+        echo "Skipping Docker build cache cleanup because the local builder could not be verified."
+        return 0
+    fi
+    echo "Cleaning up unused Docker build cache…"
+    "${daemon[@]}" buildx prune --builder "$context" --all --force ||
+        echo "Docker build cache cleanup failed; continuing."
+}
+
 # Cleanup all caches and shit
 cleanup() {
     cleanup-build-caches "$@" || return $?
@@ -35,8 +81,16 @@ cleanup() {
     fi
     # A preview must not fall through into package or Nix garbage collection.
     if [ "$#" -ne 0 ]; then
+        local argument
+        for argument in "$@"; do
+            if [ "$argument" = --dry-run ]; then
+                _cleanup_docker --dry-run
+                break
+            fi
+        done
         return 0
     fi
+    _cleanup_docker
     echo "Cleaning up uv cache…"
     # Long-running uv jobs can hold the cache lock for hours.
     UV_LOCK_TIMEOUT=0 uv cache clean || echo "Skipping uv cache cleanup; continuing."
