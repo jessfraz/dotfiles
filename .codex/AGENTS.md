@@ -65,8 +65,10 @@ investigation for every edit. My explicit instructions take precedence over loca
 ## Tools and authentication
 
 - Prefer APIs, CLIs, and MCP tools; ask before using Computer Use. Report missing CLIs instead of installing replacements or guessing.
-- If a browser or Chrome skill fails, or its required tool is unavailable, use available Playwright tooling for the already-authorized browser task instead
-  of stopping for browser-tool setup. Reuse the existing authenticated browser when available; do not read browser profiles, cookies, or session credentials.
+- Open task tabs in the background, including with Playwright. Keep the current app, window, active tab, and mouse pointer undisturbed. Ask before taking
+  focus or using the system mouse.
+- If a browser or Chrome skill fails, its tools are unavailable, or it cannot work in the background, continue the authorized task with available
+  Playwright tooling. Reuse the existing authenticated browser when available; do not read browser profiles, cookies, or session credentials.
   The same browser authorization and tab/group cleanup rules apply.
 - Whenever using Chrome, track the IDs of all task-created tabs and groups, regardless of the browser tool. Close those tabs and remove those groups as
   soon as browser work ends, including after errors or abandoned attempts; cleanup is part of the task and needs no separate permission. Preserve
