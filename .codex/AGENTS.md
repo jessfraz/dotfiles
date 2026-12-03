@@ -67,9 +67,11 @@ investigation for every edit. My explicit instructions take precedence over loca
 - Prefer APIs, CLIs, and MCP tools; ask before using Computer Use. Report missing CLIs instead of installing replacements or guessing.
 - Open task tabs in the background, including with Playwright. Keep the current app, window, active tab, and mouse pointer undisturbed. Ask before taking
   focus or using the system mouse.
-- If a browser or Chrome skill fails, its tools are unavailable, or it cannot work in the background, continue the authorized task with available
-  Playwright tooling. Reuse the existing authenticated browser when available; do not read browser profiles, cookies, or session credentials.
-  The same browser authorization and tab/group cleanup rules apply.
+- Use regular installed Chrome with its normal settings and existing signed-in session for browser work, tests, and Playwright fallback. Keep that session
+  for recovery. Do not launch Chrome for Testing or bundled Chromium, download a fallback browser, or inspect profile files, cookies, or session credentials.
+- Use ordinary site navigation and visible controls. Wait for the page and embedded frames to finish loading, and use native Playwright actions when
+  needed. Check ordinary controls before treating a page as blocked. Honor access checks, CAPTCHAs, rate limits, and `Retry-After`. If the site still
+  blocks the action, use a provider-supported path or hand the blocked step back to the user.
 - Whenever using Chrome, track the IDs of all task-created tabs and groups, regardless of the browser tool. Close those tabs and remove those groups as
   soon as browser work ends, including after errors or abandoned attempts; cleanup is part of the task and needs no separate permission. Preserve
   pre-existing user tabs and groups and unsaved user work. Keep task-created tabs open only when explicitly requested. Before final handoff, verify no
