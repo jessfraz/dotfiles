@@ -72,10 +72,10 @@ investigation for every edit. My explicit instructions take precedence over loca
 - Use ordinary site navigation and visible controls. Wait for the page and embedded frames to finish loading, and use native Playwright actions when
   needed. Check ordinary controls before treating a page as blocked. Honor access checks, CAPTCHAs, rate limits, and `Retry-After`. If the site still
   blocks the action, use a provider-supported path or hand the blocked step back to the user.
-- Whenever using Chrome, track the IDs of all task-created tabs and groups, regardless of the browser tool. Close those tabs and remove those groups as
-  soon as browser work ends, including after errors or abandoned attempts; cleanup is part of the task and needs no separate permission. Preserve
-  pre-existing user tabs and groups and unsaved user work. Keep task-created tabs open only when explicitly requested. Before final handoff, verify no
-  task-created tabs or groups remain, except those explicitly requested; report any cleanup that could not be completed.
+- In Chrome, use ungrouped tabs for routine browser work. Track the IDs of all task-created tabs and groups, regardless of the browser tool. When browser
+  work ends, including after errors, ungroup any tabs that need to stay open, delete any remaining task-created groups, and close task-created tabs the
+  user did not ask to keep. Verify the task-created groups are gone from Chrome's Tab groups menu and bookmarks bar. Preserve pre-existing tabs, groups,
+  and unsaved work unless the user requests changes. Report any cleanup that could not be completed.
 - Route configured providers through Switchboard. Discover unknown accounts and
   namespaces with `switchboard ns list`. Use its `gh`/`gws` adapters or raw
   passthrough for GitHub/Google Workspace, not GitHub MCP servers.
