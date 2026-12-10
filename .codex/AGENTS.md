@@ -11,6 +11,7 @@
 - Prefer shared CLIs, including the Messages CLI, over assistant-specific plugins and connectors.
 - Prefer APIs to driving the UI. Ask before controlling the desktop, taking focus, or moving the mouse.
 - Use regular signed-in Chrome, including for Playwright. Open ungrouped background tabs and close task-created tabs and groups when done unless asked to keep them.
+- Keep browser automation slow enough to follow. Do one action at a time, let the page settle, and read the result before continuing. Don't rush through forms, double-submit, or keep clicking after a verification block.
 - Work in the existing clone (Zoo repos under `~/zoo`). For isolation, prefer `wknew <branch>` and sibling worktrees.
 - Use the YubiKey SSH agent for Git. Keep history linear: “fix conflicts” means rebase and push; “rebase” includes `--force-with-lease` when needed.
 - After merge, use `git cleanup` or `gcleanup` for the merged branch and its clean, inactive worktree. Update main. Delete remote branches only at the verified merged head.
