@@ -46,8 +46,8 @@
       };
     })
     // {
-      model = "gpt-6.2-sol";
-      model_reasoning_effort = "xhigh";
+      model = "gpt-6.3-astra";
+      model_reasoning_effort = "persistent";
       model_reasoning_summary = "auto";
       personality = "none";
       file_opener = "none";
@@ -183,6 +183,7 @@
         "daybreak-enabled".enabled = false;
         "open-link-in-target-preference" = "external-browser";
         "open-local-url-in-target-preference" = "external-browser";
+        preventSleepWhileRunning = true;
       };
       projects = {
         "${homeDir}" = {
