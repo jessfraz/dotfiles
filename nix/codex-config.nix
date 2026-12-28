@@ -166,7 +166,7 @@
         };
       };
       sandbox_mode = "danger-full-access";
-      approval_policy = "on-request";
+      approval_policy = "never";
       sandbox_workspace_write = {
         network_access = true;
         writable_roots = writableRoots;
